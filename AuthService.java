@@ -62,16 +62,23 @@ public class AuthService {
      *   ObjectInputFilter filter = ObjectInputFilter.Config.createFilter("com.example.**;!*");
      *   ois.setObjectInputFilter(filter);
      */
-    public Object processSessionToken(String base64Token) {
-        try {
-            byte[] data = Base64.getDecoder().decode(base64Token);
+    // Resolved server-side signing key — inject via @Value("${session.signing-key}")
+    private final SecretKey signingKey;
 
-            // ❌ Unconstrained deserialisation of attacker-controlled bytes
-            try (ObjectInputStream ois = new ObjectInputStream(new ByteArrayInputStream(data))) {
-                return ois.readObject(); // arbitrary code execution risk
-            }
-        } catch (IOException | ClassNotFoundException e) {
-            throw new RuntimeException("Failed to process session token", e);
+    public SessionService(@Value("${session.signing-key}") String rawKey) {
+        this.signingKey = Keys.hmacShaKeyFor(rawKey.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public Object processSessionToken(String base64Token) {
+        // ✅ Parse and verify a signed JWT — no native deserialization
+        try {
+            Jws<Claims> jws = Jwts.parserBuilder()
+                    .setSigningKey(signingKey)
+                    .build()
+                    .parseClaimsJws(base64Token);
+            return jws.getBody();
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Invalid or tampered session token", e);
         }
     }
 }

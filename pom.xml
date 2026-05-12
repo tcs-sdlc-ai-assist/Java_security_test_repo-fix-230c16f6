@@ -60,12 +60,17 @@
         </dependency>
 
         <!-- ⚠️ VULNERABLE DEPENDENCY -->
-        <!-- CVE-2021-44228 — Log4Shell: Remote Code Execution via JNDI lookup in log messages -->
-        <!-- CVSS Score: 10.0 (Critical) -->
+        <!-- FIXED: Upgraded to 2.17.2 to remediate CVE-2021-44228 (Log4Shell), -->
+        <!-- CVE-2021-45046, CVE-2021-45105, and CVE-2021-44832 -->
         <dependency>
             <groupId>org.apache.logging.log4j</groupId>
             <artifactId>log4j-core</artifactId>
-            <version>2.14.1</version>
+            <version>2.17.2</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.logging.log4j</groupId>
+            <artifactId>log4j-api</artifactId>
+            <version>2.17.2</version>
         </dependency>
 
     </dependencies>

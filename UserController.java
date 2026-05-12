@@ -41,15 +41,15 @@ public class UserController {
      * Fix: use jdbcTemplate.query(sql, new Object[]{username}, ...) with a
      * parameterised placeholder instead of string concatenation.
      */
-    @GetMapping("/search")
-    public ResponseEntity<List<Map<String, Object>>> searchUsers(
-            @RequestParam String username) {
+        @GetMapping("/search")
+        public ResponseEntity<List<Map<String, Object>>> searchUsers(
+                @RequestParam String username) {
 
-        // ❌ Raw string concatenation — attacker controls the full query
-        String sql = "SELECT id, username, email FROM users WHERE username = '" + username + "'";
-        List<Map<String, Object>> results = jdbcTemplate.queryForList(sql);
-        return ResponseEntity.ok(results);
-    }
+            // ✅ Parameterized query — username is bound as a safe parameter
+            String sql = "SELECT id, username, email FROM users WHERE username = ?";
+            List<Map<String, Object>> results = jdbcTemplate.queryForList(sql, username);
+            return ResponseEntity.ok(results);
+        }
 
     /**
      * ⚠️ VULNERABILITY #2 — Path Traversal (Directory Traversal)
@@ -67,15 +67,19 @@ public class UserController {
      *   Path resolved = Paths.get(BASE_DIR).resolve(filename).normalize();
      *   if (!resolved.startsWith(BASE_DIR)) throw new SecurityException();
      */
-    @GetMapping("/report")
-    public ResponseEntity<String> getReport(@RequestParam String filename) {
-        try {
-            // ❌ No path normalisation — attacker can escape BASE_DIR
-            String filePath = BASE_DIR + filename;
-            String content = new String(Files.readAllBytes(Paths.get(filePath)));
-            return ResponseEntity.ok(content);
-        } catch (IOException e) {
-            return ResponseEntity.status(500).body("Error reading file: " + e.getMessage());
+        @GetMapping("/report")
+        public ResponseEntity<String> getReport(@RequestParam String filename) {
+            try {
+                // ✅ Resolve and normalize; assert the result is still within BASE_DIR
+                Path basePath = Paths.get(BASE_DIR).toAbsolutePath().normalize();
+                Path resolvedPath = basePath.resolve(filename).normalize();
+                if (!resolvedPath.startsWith(basePath)) {
+                    return ResponseEntity.status(400).body("Invalid filename.");
+                }
+                String content = new String(Files.readAllBytes(resolvedPath));
+                return ResponseEntity.ok(content);
+            } catch (IOException e) {
+                return ResponseEntity.status(500).body("Error reading file.");
+            }
         }
-    }
 }

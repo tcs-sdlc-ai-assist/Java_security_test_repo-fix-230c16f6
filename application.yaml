@@ -25,8 +25,8 @@ spring:
 payment:
   gateway:
     provider: stripe
-    api-key: sk_live_4eC39HqLyjWDarjtT1zdp7dc
-    webhook-secret: whsec_8Kj2mNpQrVxTyUoL1aZbWcDe
+    api-key: ${PAYMENT_STRIPE_API_KEY}
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET}
 
 logging:
   level:
