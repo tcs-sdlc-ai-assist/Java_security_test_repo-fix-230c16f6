@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
@@ -45,9 +46,12 @@ public class UserController {
     public ResponseEntity<List<Map<String, Object>>> searchUsers(
             @RequestParam String username) {
 
-        // ❌ Raw string concatenation — attacker controls the full query
-        String sql = "SELECT id, username, email FROM users WHERE username = '" + username + "'";
-        List<Map<String, Object>> results = jdbcTemplate.queryForList(sql);
+        // ✅ Parameterized query — username is bound as a parameter, not interpolated
+        if (username == null || username.length() > 64 || !username.matches("[a-zA-Z0-9_]+")) {
+            return ResponseEntity.badRequest().build();
+        }
+        String sql = "SELECT id, username, email FROM users WHERE username = ?";
+        List<Map<String, Object>> results = jdbcTemplate.queryForList(sql, username);
         return ResponseEntity.ok(results);
     }
 
@@ -70,12 +74,16 @@ public class UserController {
     @GetMapping("/report")
     public ResponseEntity<String> getReport(@RequestParam String filename) {
         try {
-            // ❌ No path normalisation — attacker can escape BASE_DIR
-            String filePath = BASE_DIR + filename;
-            String content = new String(Files.readAllBytes(Paths.get(filePath)));
+            // ✅ Normalize and validate the resolved path stays within BASE_DIR
+            Path basePath = Paths.get(BASE_DIR).toAbsolutePath().normalize();
+            Path resolvedPath = basePath.resolve(filename).normalize().toAbsolutePath();
+            if (!resolvedPath.startsWith(basePath)) {
+                return ResponseEntity.status(400).body("Invalid filename.");
+            }
+            String content = new String(Files.readAllBytes(resolvedPath));
             return ResponseEntity.ok(content);
         } catch (IOException e) {
-            return ResponseEntity.status(500).body("Error reading file: " + e.getMessage());
+            return ResponseEntity.status(500).body("Error reading file.");
         }
     }
 }

@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.util.Base64;
 
@@ -35,6 +36,19 @@ public class AuthService {
     private static final String ADMIN_PASSWORD = "Admin@1234!";
 
     /**
+     * Maximum allowed length (in bytes) for a decoded session token payload.
+     * Prevents resource exhaustion via oversized inputs.
+     */
+    private static final int MAX_TOKEN_BYTES = 4096;
+
+    /**
+     * Strict ObjectInputFilter whitelist: only com.example.SessionToken is permitted;
+     * all other classes are rejected by default.
+     */
+    private static final ObjectInputFilter SESSION_TOKEN_FILTER =
+            ObjectInputFilter.Config.createFilter("com.example.SessionToken;!*");
+
+    /**
      * Authenticates a user against the hardcoded admin account.
      * All other users are rejected (no real user store is consulted).
      */
@@ -64,11 +78,23 @@ public class AuthService {
      */
     public Object processSessionToken(String base64Token) {
         try {
+            // Input length validation to prevent resource exhaustion
+            if (base64Token == null || base64Token.length() > (MAX_TOKEN_BYTES * 2)) {
+                throw new IllegalArgumentException("Session token exceeds maximum allowed length");
+            }
+
             byte[] data = Base64.getDecoder().decode(base64Token);
 
-            // ❌ Unconstrained deserialisation of attacker-controlled bytes
+            // Additional check on decoded byte length
+            if (data.length > MAX_TOKEN_BYTES) {
+                throw new IllegalArgumentException("Decoded session token exceeds maximum allowed size");
+            }
+
+            // Apply strict whitelist ObjectInputFilter before calling readObject()
+            // to prevent arbitrary class deserialization and gadget-chain attacks.
             try (ObjectInputStream ois = new ObjectInputStream(new ByteArrayInputStream(data))) {
-                return ois.readObject(); // arbitrary code execution risk
+                ois.setObjectInputFilter(SESSION_TOKEN_FILTER);
+                return ois.readObject();
             }
         } catch (IOException | ClassNotFoundException e) {
             throw new RuntimeException("Failed to process session token", e);
