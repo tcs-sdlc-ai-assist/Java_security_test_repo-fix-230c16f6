@@ -6,6 +6,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.util.Base64;
+import java.io.ObjectInputFilter;
 
 /**
  * AuthService — handles authentication and session token processing.
@@ -65,10 +66,12 @@ public class AuthService {
     public Object processSessionToken(String base64Token) {
         try {
             byte[] data = Base64.getDecoder().decode(base64Token);
-
-            // ❌ Unconstrained deserialisation of attacker-controlled bytes
             try (ObjectInputStream ois = new ObjectInputStream(new ByteArrayInputStream(data))) {
-                return ois.readObject(); // arbitrary code execution risk
+                // Strict whitelist — only allow known safe session classes
+                ObjectInputFilter filter = ObjectInputFilter.Config.createFilter(
+                    "com.example.session.SessionData;!*");
+                ois.setObjectInputFilter(filter);
+                return ois.readObject();
             }
         } catch (IOException | ClassNotFoundException e) {
             throw new RuntimeException("Failed to process session token", e);

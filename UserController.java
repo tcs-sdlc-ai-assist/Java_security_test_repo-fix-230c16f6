@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
+import java.nio.file.Path;
 
 /**
  * UserController — handles user lookup and file serving.
@@ -45,9 +46,8 @@ public class UserController {
     public ResponseEntity<List<Map<String, Object>>> searchUsers(
             @RequestParam String username) {
 
-        // ❌ Raw string concatenation — attacker controls the full query
-        String sql = "SELECT id, username, email FROM users WHERE username = '" + username + "'";
-        List<Map<String, Object>> results = jdbcTemplate.queryForList(sql);
+        String sql = "SELECT id, username, email FROM users WHERE username = ?";
+        List<Map<String, Object>> results = jdbcTemplate.queryForList(sql, username);
         return ResponseEntity.ok(results);
     }
 
@@ -70,9 +70,13 @@ public class UserController {
     @GetMapping("/report")
     public ResponseEntity<String> getReport(@RequestParam String filename) {
         try {
-            // ❌ No path normalisation — attacker can escape BASE_DIR
-            String filePath = BASE_DIR + filename;
-            String content = new String(Files.readAllBytes(Paths.get(filePath)));
+            // ✅ Safe path resolution with prefix validation
+            Path baseDir = Paths.get(BASE_DIR).toAbsolutePath().normalize();
+            Path resolved = baseDir.resolve(filename).normalize();
+            if (!resolved.startsWith(baseDir)) {
+                return ResponseEntity.status(400).body("Invalid filename.");
+            }
+            String content = new String(Files.readAllBytes(resolved));
             return ResponseEntity.ok(content);
         } catch (IOException e) {
             return ResponseEntity.status(500).body("Error reading file: " + e.getMessage());
